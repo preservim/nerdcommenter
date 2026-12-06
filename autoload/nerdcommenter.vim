@@ -950,20 +950,18 @@ function! s:CommentLinesSexy(topline, bottomline) abort
     else
 
         " add the left delimiter one line above the lines that are to be commented
-        call cursor(a:topline, 1)
-        execute 'normal! O'
+        " (append() rather than normal! O/o, which act on the end of a closed
+        " fold and would make us overwrite the line after the comment)
         let theLine = repeat(' ', leftAlignIndx) . left
 
         " Make sure tabs are respected
         if !&expandtab
            let theLine = s:ConvertLeadingSpacesToTabs(theLine)
         endif
-        call setline(a:topline, theLine)
+        call append(a:topline - 1, theLine)
 
         " add the right delimiter after bottom line (we have to add 1 cos we moved
         " the lines down when we added the left delimiter
-        call cursor(a:bottomline+1, 1)
-        execute 'normal! o'
         if g:NERDDisableTabsInBlockComm
           let theLine = repeat(' ', leftAlignIndx) . right
         else
@@ -974,7 +972,7 @@ function! s:CommentLinesSexy(topline, bottomline) abort
         if !&expandtab
            let theLine = s:ConvertLeadingSpacesToTabs(theLine)
         endif
-        call setline(a:bottomline+2, theLine)
+        call append(a:bottomline + 1, theLine)
 
     endif
 
