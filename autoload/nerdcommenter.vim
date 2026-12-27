@@ -488,48 +488,54 @@ function! nerdcommenter#SetUp() abort
     endif
 
     let b:NERDSexyComMarker = ''
+    let b:NERDCommenterDelimFiletype = filetype
+    let b:NERDCommenterAltDelims = get(b:, 'NERDCommenterAltDelims', {})
 
     if has_key(s:delimiterMap, filetype)
         let b:NERDCommenterDelims = copy(s:delimiterMap[filetype])
-        for i in ['left', 'leftAlt', 'right', 'rightAlt']
-            if !has_key(b:NERDCommenterDelims, i)
-                let b:NERDCommenterDelims[i] = ''
-            endif
-        endfor
-        for i in ['nested', 'nestedAlt']
-            if !has_key(b:NERDCommenterDelims, i)
-                let b:NERDCommenterDelims[i] = 0
-            endif
-        endfor
-        " if g:NERD_<filetype>_alt_style is defined, use the alternate style
-        let b:NERDCommenterFirstInit = getbufvar(bufnr('%'),'NERDCommenterFirstInit')
-        if exists('g:NERDAltDelims_'.filetype) && eval('g:NERDAltDelims_'.filetype) && !b:NERDCommenterFirstInit
-            let b:NERDCommenterFirstInit = 1
-            call nerdcommenter#SwitchToAlternativeDelimiters(0)
-        endif
     else
         let b:NERDCommenterDelims = s:CreateDelimMapFromCms()
     endif
+    for i in ['left', 'leftAlt', 'right', 'rightAlt']
+        if !has_key(b:NERDCommenterDelims, i)
+            let b:NERDCommenterDelims[i] = ''
+        endif
+    endfor
+    for i in ['nested', 'nestedAlt']
+        if !has_key(b:NERDCommenterDelims, i)
+            let b:NERDCommenterDelims[i] = 0
+        endif
+    endfor
 
+    if s:UseAlternativeDelimiters(filetype) && s:HasAlternativeDelimiters()
+        call s:SwapDelimiters()
+    endif
 endfunction
 
 function! s:CreateDelimMapFromCms() abort
     if &filetype ==# '' && exists('g:NERDDefaultDelims')
-        let delims = g:NERDDefaultDelims
-        for i in ['left', 'leftAlt', 'right', 'rightAlt']
-            if !has_key(delims, i)
-                let delims[i] = ''
-            endif
-        endfor
-        return delims
+        return copy(g:NERDDefaultDelims)
     endif
     return {
         \ 'left': matchstr(&commentstring, '^\S*\ze\s*%s'),
-        \ 'right': matchstr(&commentstring, '%s\s*\zs.*$'),
-        \ 'nested': 0,
-        \ 'leftAlt': '',
-        \ 'rightAlt': '',
-        \ 'nestedAlt': 0}
+        \ 'right': matchstr(&commentstring, '%s\s*\zs.*$')}
+endfunction
+
+function! s:UseAlternativeDelimiters(filetype) abort
+    return get(b:NERDCommenterAltDelims, a:filetype, get(g:, 'NERDAltDelims_' . a:filetype, 0))
+endfunction
+
+function! s:HasAlternativeDelimiters() abort
+    return b:NERDCommenterDelims['leftAlt'] !=# '' || b:NERDCommenterDelims['rightAlt'] !=# ''
+endfunction
+
+function! s:SwapDelimiters() abort
+    for key in ['left', 'right', 'nested']
+        let alt = key . 'Alt'
+        let current = b:NERDCommenterDelims[key]
+        let b:NERDCommenterDelims[key] = b:NERDCommenterDelims[alt]
+        let b:NERDCommenterDelims[alt] = current
+    endfor
 endfunction
 
 " Function: nerdcommenter#SwitchToAlternativeDelimiters(printMsgs) function
@@ -549,28 +555,16 @@ function! nerdcommenter#SwitchToAlternativeDelimiters(printMsgs) abort
     call nerdcommenter#SetUp()
     "if both of the alternative delimiters are empty then there is no
     "alternative comment style so bail out
-    if b:NERDCommenterDelims['leftAlt'] ==# '' && b:NERDCommenterDelims['rightAlt'] ==# ''
+    if !s:HasAlternativeDelimiters()
         if a:printMsgs
             call s:NerdEcho('Cannot use alternative delimiters, none are specified', 0)
         endif
         return 0
     endif
 
-    "save the current delimiters
-    let tempLeft = s:Left()
-    let tempRight = s:Right()
-    let tempNested = s:Nested()
-
-    "swap current delimiters for alternative
-    let b:NERDCommenterDelims['left'] = b:NERDCommenterDelims['leftAlt']
-    let b:NERDCommenterDelims['right'] = b:NERDCommenterDelims['rightAlt']
-    "set information on whether these are nested
-    let b:NERDCommenterDelims['nested'] = b:NERDCommenterDelims['nestedAlt']
-
-    "set the previously current delimiters to be the new alternative ones
-    let b:NERDCommenterDelims['leftAlt'] = tempLeft
-    let b:NERDCommenterDelims['rightAlt'] = tempRight
-    let b:NERDCommenterDelims['nestedAlt'] = tempNested
+    let filetype = b:NERDCommenterDelimFiletype
+    let b:NERDCommenterAltDelims[filetype] = !s:UseAlternativeDelimiters(filetype)
+    call s:SwapDelimiters()
 
     "tell the user what comment delimiters they are now using
     if a:printMsgs
